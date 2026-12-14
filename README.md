@@ -1,101 +1,70 @@
 # URL Shortner
 
-A URL-shortening service with a Spring Boot API and a standalone static web interface. The frontend and backend are kept as separate deployable parts: the UI can be hosted on any static host, while the API owns link creation, persistence, caching, and redirects.
+A URL-shortening service built with Java 21, Spring Boot, PostgreSQL, and Caffeine, with a standalone HTML/CSS/JavaScript frontend.
 
 ## Features
 
 - Create short links for HTTP or HTTPS destinations.
-- Set an optional expiration time; links default to 10 minutes when one is not supplied.
-- Redirect short-link requests to their destination and return errors for expired or missing links.
-- Persist links in PostgreSQL and cache redirect lookups with Caffeine.
-- Use the included responsive frontend to create, copy, and open short links.
-
-## Architecture
-
-```text
-frontend/                 Standalone HTML, CSS, and JavaScript UI
-src/main/java/...         Spring Boot API, services, persistence, and cache
-src/main/resources/       Application configuration
-```
-
-The frontend has no package manager or build step. It calls the backend over HTTP; the backend uses Spring Data JPA with PostgreSQL and a Caffeine cache for URL lookups.
-
-## Requirements
-
-- Java 21
-- PostgreSQL
-- Python 3 for the optional local static-file server
+- Set an optional expiration time; links default to 10 minutes.
+- Redirect links with cached lookups and return errors for expired or missing links.
+- Deploy the frontend and backend independently.
 
 ## Run locally
 
-1. Create a PostgreSQL database named `urlshortener` and set credentials that can access it.
-2. Configure the database environment variables if the defaults in `application.properties` do not match your setup:
+Requires Java 21 and Python 3 to serve the frontend.
 
-	| Variable | Default |
-	| --- | --- |
-	| `DB_URL` | `jdbc:postgresql://127.0.0.1:5433/urlshortener` |
-	| `DB_USERNAME` | `your_username` |
-	| `DB_PASSWORD` | `your_passord` |
-	| `FRONTEND_ORIGIN` | `http://localhost:5500` |
+1. Start the backend:
 
-3. Start the API from the project root:
+   ```powershell
+   .\mvnw.cmd spring-boot:run
+   ```
 
-	```powershell
-	.\mvnw.cmd spring-boot:run
-	```
+   On Linux/macOS, use `./mvnw spring-boot:run`. The API listens on port `8080`. Local storage defaults to in-memory H2 and is lost on restart.
 
-	On macOS or Linux, use `./mvnw spring-boot:run`. The API listens on port `8080` by default.
+2. Set `apiBaseUrl` in [frontend/config.js](frontend/config.js) to `http://localhost:8080`. It points to the deployed OCI API by default.
+3. In another terminal, serve the frontend:
 
-4. In a separate terminal, serve the frontend:
+   ```powershell
+   cd frontend
+   python -m http.server 5500
+   ```
 
-	```powershell
-	cd frontend
-	python -m http.server 5500
-	```
+4. Open `http://localhost:5500`.
 
-	Open `http://localhost:5500`. The frontend defaults to the API at `http://localhost:8080`; its API origin can also be changed in the header and is remembered in the browser.
+### PostgreSQL configuration
+
+Create a database and set these environment variables for the backend process:
+
+| Variable | Value |
+| --- | --- |
+| `SPRING_DATASOURCE_URL` | `jdbc:postgresql://127.0.0.1:5432/urlshortener` |
+| `SPRING_DATASOURCE_USERNAME` | Your database username |
+| `SPRING_DATASOURCE_PASSWORD` | Your database password |
+| `FRONTEND_ORIGIN` | Exact frontend origin; defaults to `http://localhost:5500` |
+
+Keep credentials outside the repository.
 
 ## API
 
-### Create a short link
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| POST | `/api/create` | Create a short link |
+| POST | `/api/getUrl?url={shortLink}` | Look up a short code |
+| GET | `/api/{shortLink}` | Redirect to the destination |
 
-`POST /api/create`
-
-```json
-{
-  "originalUrl": "https://example.com/articles/a-long-page",
-  "expiresAt": "2026-11-01T10:30:00"
-}
-```
-
-`expiresAt` is optional and uses a local date-time string (`yyyy-MM-dd'T'HH:mm:ss`). The response contains the original URL, generated short code, and expiration time:
+Example creation request:
 
 ```json
 {
   "originalUrl": "https://example.com/articles/a-long-page",
-  "shortLink": "generated-code",
-  "expiresAt": "2026-11-01T10:30:00"
+  "expiresAt": "2027-11-01T10:30:00+05:30"
 }
 ```
 
-### Look up a short link
+The response contains `originalUrl`, `shortLink`, and `expiresAt`. Expiration is optional; supplied values require an ISO 8601 timezone offset. Responses use UTC. Expired redirects return `410 Gone`; unknown codes return `404 Not Found`.
 
-`POST /api/getUrl?url={shortLink}` returns the saved URL data for the supplied short code.
+## Deployment
 
-### Redirect
+The backend runs on OCI at `https://linkdesk-api.duckdns.org`. See the [frontend README](frontend/README.md#deployment) for GitHub Pages publishing and CORS configuration.
 
-`GET /api/{shortLink}` redirects to the original destination. Expired links return `410 Gone`; unknown links return `404 Not Found`.
-
-## Deploy separately
-
-Host the `frontend/` directory as static files and deploy the Spring Boot application as the API. Set `apiBaseUrl` in `frontend/config.js` to the public API origin, and set `FRONTEND_ORIGIN` on the backend to the frontend's exact origin. The backend CORS policy allows that configured origin.
-
-## Tests
-
-Run the backend test suite with:
-
-```powershell
-.\mvnw.cmd test
-```
-
-The test application context requires a reachable PostgreSQL database.
+Database timestamps are stored as UTC. When upgrading an older database, back it up and convert timestamps from the previous server timezone to UTC before deployment.

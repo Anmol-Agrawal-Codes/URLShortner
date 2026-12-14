@@ -110,7 +110,7 @@ form.addEventListener("submit", async (event) => {
 
   const payload = {
     originalUrl: destinationUrl,
-    expiresAt: expiresAtInput.value ? `${expiresAtInput.value}:00` : null
+    expiresAt: expiresAtInput.value ? new Date(expiresAtInput.value).toISOString() : null
   };
 
   try {

@@ -1,15 +1,25 @@
 # URL Shortner UI
 
-Standalone static frontend for the Spring Boot URL Shortner API. It supports link creation, optional expiration, copying the resulting link, and opening it through the API redirect endpoint.
+Static HTML, CSS, and JavaScript frontend. No build step or package manager is required.
 
 ## Run locally
 
-1. Start the Spring Boot app with its PostgreSQL database available.
-2. From this directory, run `python -m http.server 5500`.
-3. Open `http://localhost:5500`.
+From this directory:
 
-The default API origin is `http://localhost:8080`. It can be changed in the UI and is remembered in the browser. The backend permits the local frontend origin by default.
+```powershell
+python -m http.server 5500
+```
 
-## Deploy separately
+Open `http://localhost:5500`. Set `apiBaseUrl` in [config.js](config.js) to your backend origin, without `/api`. The default is `https://linkdesk-api.duckdns.org`.
 
-Host this directory as a static site and deploy the Spring Boot API independently. Set `apiBaseUrl` in `config.js` to the public API origin, then set the backend environment variable `FRONTEND_ORIGIN` to the deployed frontend's exact origin. The UI calls `POST /api/create` and builds redirect links at `/api/{shortLink}`.
+The backend must allow the frontend's exact origin through `FRONTEND_ORIGIN`. Expiration times are entered and displayed locally and sent to the API in UTC.
+
+## Deployment
+
+1. In GitHub **Settings > Pages**, select **GitHub Actions** as the source.
+2. Push frontend changes to `main`. The [Pages workflow](../.github/workflows/pages.yml) publishes this directory; it can also be run manually.
+3. On the backend, set `FRONTEND_ORIGIN=https://anmol-agrawal-codes.github.io` and restart the service. Do not include `/URLShortner/` or a trailing slash.
+
+Expected site: `https://anmol-agrawal-codes.github.io/URLShortner/`.
+
+The API must use HTTPS. The backend allows one frontend origin, so switching to GitHub Pages replaces localhost access.

@@ -16,7 +16,10 @@ import org.springframework.transaction.annotation.Transactional;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -40,7 +43,7 @@ public class UrlServiceImpl implements UrlService {
         String originalUrl = normalizeOriginalUrl(urlDto.originalUrl());
         validateOriginalUrl(originalUrl);
 
-        LocalDateTime createdAt = LocalDateTime.now();
+        LocalDateTime createdAt = LocalDateTime.now(ZoneOffset.UTC);
         String encodedUrl = encodeUrl(originalUrl);
         Url urlToPersist = new Url();
         urlToPersist.setOriginalUrl(originalUrl);
@@ -49,7 +52,7 @@ public class UrlServiceImpl implements UrlService {
         urlToPersist.setExpiresAt(getExpiresAt(urlDto.expiresAt(), createdAt));
         Url urlToRet = persistUrl(urlToPersist);
 
-        return new UrlResponseDto(originalUrl, encodedUrl, urlToRet.getExpiresAt());
+        return new UrlResponseDto(originalUrl, encodedUrl, urlToRet.getExpiresAt().toInstant(ZoneOffset.UTC));
     }
 
     private LocalDateTime getExpiresAt(String expirationDate, LocalDateTime creationDate) {
@@ -59,9 +62,9 @@ public class UrlServiceImpl implements UrlService {
 
         LocalDateTime expiresAt;
         try {
-            expiresAt = LocalDateTime.parse(expirationDate.trim());
+            expiresAt = LocalDateTime.ofInstant(OffsetDateTime.parse(expirationDate.trim()).toInstant(), ZoneOffset.UTC);
         } catch (DateTimeParseException exception) {
-            throw new InvalidUrl("Expiration must use the format yyyy-MM-dd'T'HH:mm:ss.");
+            throw new InvalidUrl("Expiration must be an ISO 8601 date-time with a timezone offset.");
         }
 
         if (!expiresAt.isAfter(creationDate)) {
@@ -103,7 +106,7 @@ public class UrlServiceImpl implements UrlService {
 
     private String encodeUrl(String url) {
         String encodedUrl = "";
-        LocalDateTime time = LocalDateTime.now();
+        Instant time = Instant.now();
         encodedUrl = Hashing
                 . murmur3_32_fixed()
                 . hashString(url + time, StandardCharsets.UTF_8)
@@ -120,7 +123,8 @@ public class UrlServiceImpl implements UrlService {
     public UrlResponseDto getEncodedUrl(String link) {
         Url url =  urlRepository.findByShortLink(link);
         UrlResponseDto urlResponseDto = new UrlResponseDto(
-                url.getOriginalUrl(), url.getShortLink(), url.getExpiresAt()
+                url.getOriginalUrl(), url.getShortLink(),
+                url.getExpiresAt() == null ? null : url.getExpiresAt().toInstant(ZoneOffset.UTC)
         );
         return urlResponseDto;
     }
@@ -143,7 +147,7 @@ public class UrlServiceImpl implements UrlService {
                 cachedUrlLookupService.findByShortLink(shortLink);
 
         if (cachedUrl.expiresAt() != null &&
-                cachedUrl.expiresAt().isBefore(LocalDateTime.now())) {
+                !cachedUrl.expiresAt().isAfter(LocalDateTime.now(ZoneOffset.UTC))) {
 
             deleteUrl(shortLink);
 
