@@ -22,4 +22,6 @@ The backend must allow the frontend's exact origin through `FRONTEND_ORIGIN`. Ex
 
 Expected site: `https://anmol-agrawal-codes.github.io/URLShortner/`.
 
+The workflow uploads a uniquely named artifact per attempt, then deploys it in a dependent job.
+
 The API must use HTTPS. The backend allows one frontend origin, so switching to GitHub Pages replaces localhost access.
